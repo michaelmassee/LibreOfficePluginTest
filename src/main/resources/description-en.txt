@@ -1,0 +1,6 @@
+Hello World Plugin for LibreOffice
+
+This is a simple example plugin that demonstrates how to create
+LibreOffice extensions using Java 25 and Gradle.
+
+The plugin adds a "Hello World" function to LibreOffice.

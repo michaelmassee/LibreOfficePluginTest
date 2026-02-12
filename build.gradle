@@ -1,0 +1,149 @@
+plugins {
+    id 'java'
+    id 'application'
+}
+
+group = 'com.example.libreoffice'
+version = '1.0.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+    withJavadocJar()
+    withSourcesJar()
+}
+
+repositories {
+    mavenCentral()
+}
+
+// Configuration properties - must come before usage
+def libreOfficePath = findProperty('libreoffice.path') ?: '/usr/lib/libreoffice'
+def libreOfficeClassesPath = "${libreOfficePath}/program/classes"
+def extensionId = 'com.example.libreoffice.HelloWorldAddon'
+
+configurations {
+    libreoffice
+}
+
+dependencies {
+    // LibreOffice SDK dependencies
+    compileOnly fileTree(dir: libreOfficeClassesPath, include: ['*.jar'])
+    compileOnly files(
+        "${libreOfficeClassesPath}/ridl.jar",
+        "${libreOfficeClassesPath}/unoil.jar",
+        "${libreOfficeClassesPath}/jurt.jar",
+        "${libreOfficeClassesPath}/juh.jar"
+    )
+    
+    // Testing
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+    }
+}
+
+application {
+    mainClass = 'com.example.libreoffice.HelloWorldAddon'
+}
+
+// Task zum Erstellen des JAR mit UNO Registration
+task buildPluginJar(type: Jar) {
+    dependsOn classes
+    archiveFileName = "${project.name}-${version}.jar"
+    from sourceSets.main.output.classesDirs
+    
+    manifest {
+        attributes(
+            'RegistrationClassName': 'com.example.libreoffice.HelloWorldAddon'
+        )
+    }
+}
+
+// Task zum Erstellen der OXT-Datei (LibreOffice Extension)
+task buildOXT(type: Zip) {
+    dependsOn buildPluginJar
+    archiveFileName = "${project.name}-${version}.oxt"
+    destinationDirectory = file("$buildDir/distributions")
+    
+    // JAR-Datei hinzufügen
+    from(buildPluginJar.archiveFile) {
+        into ''
+    }
+    
+    // Manifest
+    from('src/main/resources/META-INF') {
+        into 'META-INF'
+    }
+    
+    // Description and configuration files
+    from('src/main/resources') {
+        include 'description.xml'
+        include 'description-*.txt'
+        include '*.png'
+        include 'Addons.xcu'
+        include 'ProtocolHandler.xcu'
+    }
+}
+
+// Task zum Installieren der Extension in LibreOffice
+task installExtension(type: Exec) {
+    dependsOn buildOXT
+    def oxtFile = "${buildDir}/distributions/${project.name}-${version}.oxt"
+    commandLine 'unopkg', 'add', '-f', oxtFile
+    
+    doFirst {
+        println "Installiere Extension: ${oxtFile}"
+    }
+}
+
+// Task zum Deinstallieren der Extension
+task uninstallExtension(type: Exec) {
+    commandLine 'unopkg', 'remove', extensionId
+    ignoreExitValue = true
+    
+    doFirst {
+        println "Deinstalliere Extension: ${extensionId}"
+    }
+}
+
+// Task zum Neuinstallieren
+task reinstallExtension {
+    dependsOn uninstallExtension, installExtension
+    installExtension.mustRunAfter uninstallExtension
+}
+
+// Debug-Task: Startet LibreOffice mit Debug-Port
+task debugLibreOffice(type: Exec) {
+    dependsOn reinstallExtension
+    
+    environment 'JAVA_TOOL_OPTIONS', '-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=*:5005'
+    
+    commandLine 'libreoffice', '--writer'
+    
+    doFirst {
+        println "LibreOffice wird im Debug-Modus gestartet..."
+        println "Verbinde deinen Debugger mit Port 5005"
+    }
+}
+
+// Build-Task
+task buildPlugin {
+    dependsOn buildOXT
+    
+    doLast {
+        println "Plugin erfolgreich gebaut: ${buildDir}/distributions/${project.name}-${version}.oxt"
+    }
+}
+
+// Cleanup der installierten Extension
+clean {
+    dependsOn uninstallExtension
+}

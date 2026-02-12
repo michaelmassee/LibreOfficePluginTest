@@ -56,10 +56,12 @@ application {
 
 // Task zum Erstellen des JAR mit UNO Registration
 task buildPluginJar(type: Jar) {
+    group = 'Build'
+    description = 'Erstellt das JAR mit UNO Registration'
     dependsOn classes
-    archiveFileName = "${project.name}-${version}.jar"
+    archiveFileName.set("${project.name}-${version}.jar")
     from sourceSets.main.output.classesDirs
-    
+
     manifest {
         attributes(
             'RegistrationClassName': 'com.example.libreoffice.HelloWorldAddon'
@@ -69,9 +71,11 @@ task buildPluginJar(type: Jar) {
 
 // Task zum Erstellen der OXT-Datei (LibreOffice Extension)
 task buildOXT(type: Zip) {
+    group = 'Build'
+    description = 'Erstellt die OXT-Datei (LibreOffice Extension)'
     dependsOn buildPluginJar
-    archiveFileName = "${project.name}-${version}.oxt"
-    destinationDirectory = file("$buildDir/distributions")
+    archiveFileName.set("${project.name}-${version}.oxt")
+    destinationDirectory.set(file("$buildDir/distributions"))
     
     // JAR-Datei hinzufügen
     from(buildPluginJar.archiveFile) {
@@ -95,6 +99,8 @@ task buildOXT(type: Zip) {
 
 // Task zum Installieren der Extension in LibreOffice
 task installExtension(type: Exec) {
+    group = 'Build'
+    description = 'Installiert die erstellte Extension in LibreOffice'
     dependsOn buildOXT
     def oxtFile = "${buildDir}/distributions/${project.name}-${version}.oxt"
     commandLine 'unopkg', 'add', '-f', oxtFile
@@ -106,6 +112,8 @@ task installExtension(type: Exec) {
 
 // Task zum Deinstallieren der Extension
 task uninstallExtension(type: Exec) {
+    group = 'Build'
+    description = 'Deinstalliert die Extension aus LibreOffice'
     commandLine 'unopkg', 'remove', extensionId
     ignoreExitValue = true
     
@@ -116,12 +124,16 @@ task uninstallExtension(type: Exec) {
 
 // Task zum Neuinstallieren
 task reinstallExtension {
+    group = 'Build'
+    description = 'De-/Neuinstallation der Extension'
     dependsOn uninstallExtension, installExtension
     installExtension.mustRunAfter uninstallExtension
 }
 
 // Debug-Task: Startet LibreOffice mit Debug-Port
 task debugLibreOffice(type: Exec) {
+    group = 'Build'
+    description = 'Startet LibreOffice im Debug-Modus mit JDWP'
     dependsOn reinstallExtension
     
     environment 'JAVA_TOOL_OPTIONS', '-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=*:5005'
@@ -136,8 +148,10 @@ task debugLibreOffice(type: Exec) {
 
 // Build-Task
 task buildPlugin {
+    group = 'Build'
+    description = 'High-level Task: Baut die OXT und zeigt Ausgabepfad'
     dependsOn buildOXT
-    
+
     doLast {
         println "Plugin erfolgreich gebaut: ${buildDir}/distributions/${project.name}-${version}.oxt"
     }
